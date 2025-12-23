@@ -1,0 +1,46 @@
+name: Build TrixieOS qcow2
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+    - name: Install deps
+      run: |
+        sudo apt update
+        sudo apt install -y qemu-utils debootstrap systemd-container
+
+    - name: Create qcow2 disk
+      run: |
+        qemu-img create -f qcow2 trixieos.qcow2 1G
+
+    - name: Format disk
+      run: |
+        sudo modprobe nbd
+        sudo qemu-nbd --connect=/dev/nbd0 trixieos.qcow2
+        sudo mkfs.ext4 /dev/nbd0
+        sudo mkdir /mnt/trixie
+        sudo mount /dev/nbd0 /mnt/trixie
+
+    - name: Bootstrap minimal system
+      run: |
+        sudo debootstrap --variant=minbase stable /mnt/trixie http://deb.debian.org/debian
+
+    - name: TrixieOS branding
+      run: |
+        echo "TrixieOS - ProjectA tarafından yapıldı" | sudo tee /mnt/trixie/etc/issue
+        echo "Welcome to TrixieOS" | sudo tee /mnt/trixie/etc/motd
+
+    - name: Cleanup
+      run: |
+        sudo umount /mnt/trixie
+        sudo qemu-nbd --disconnect /dev/nbd0
+
+    - name: Upload qcow2
+      uses: actions/upload-artifact@v4
+      with:
+        name: TrixieOS-qcow2
+        path: trixieos.qcow2
